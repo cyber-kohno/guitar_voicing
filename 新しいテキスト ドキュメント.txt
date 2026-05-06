@@ -1,0 +1,205 @@
+ギターのシミュレータアプリを作りたいです。
+
+要件としては、コードをルート音（12種）＋コードシンボルの組み合わせで選び、
+それからコードの構成音を算出する。
+
+例えば、Cであれば、
+C + E + Gの3和音となる。
+
+ギターのフレットを縦（弦）×横（フレット）のマトリクス表示し、
+選択したコードの構成音に応じて、
+押さえて構成音のどれかになるフレットだけを活性化する。
+フレットを何も押さえない場合は0Fで開放弦とし、
+それとは別に、使わない（ミュート）も可能にする。
+
+コード選択直後は、全ての弦がミュートになっており、
+活性化したフレットを押下してＯＮにすることで、
+ボイシングを作ることが出来る仕様とする。
+
+各弦の各フレットには、それを押さえるとどの音がなるか視覚的にわかるように、
+実音を表示する。
+A2やE3の表記。
+半音は全てシャープ（#）で表現する。
+
+フレットのマトリクスは、縦が弦番号、横がフレット番号とし、
+セルには実音を表示する。
+コード構成音に対して選択可能なフレットを活性化し、それ以外は非活性にする。
+
+
+レイアウトは、
+左にサイドバーを配置し、
+上半分をルート音、下半分をコードシンボルとする。
+サイドバー以外の右の残りは、
+最上部にヘッダを置き、コード名（ルート＋シンボル）と構成音（C E G）を表示する。
+その下をメインのギターのフレットマトリクスを表示する。
+
+その下は、奏法エリアとしたいが、
+とりあえず、ストロークで音が確認できればいいので、
+アップストロークボタン、ダウンストロークボタンだけ表示して、
+再生できればＯＫです。
+
+
+開発に使う技術は、Svelte+Typescriptとしてください。
+音を鳴らすのはsoundfont-playerを使って下さい。
+svelte_appフォルダの中で開発してください。
+
+不明点や仕様の破綻があれば、
+実装開始前に必ず確認してください。
+
+以下、コードの構成音を定義する例です。
+
+
+    export const KEY12_FLAT_LIST = [
+        'C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'
+    ];
+
+    export const ChordSymols = [
+        // 3和音（トライアド）
+        '', 'm', 'sus4', 'sus2', 'dim', 'aug', 'm-5',
+        // 4和音（テトラド）
+        '7', 'm7', 'M7', 'mmaj7', '7sus4', 'dim7', 'aug7', '6', 'm6', 'add9', 'madd9',
+        // 5和音（9th系）
+        '9', 'm9', 'M9',
+        // 6和音（11th系）
+        '11', 'm11',
+        // 7和音（13th系）
+        '13', 'm13'
+    ] as const;
+
+    /** インターバルの関係性 */
+    export const getIntervalFromRelation = (name: IntervalRelationName) => {
+        switch (name) {
+            case 'p1': return 0;
+            case 'm2': return 1;
+            case 'M2': return 2;
+            case 'm3': return 3;
+            case 'M3': return 4;
+            case 'p4': return 5;
+            case 'd5': return 6;
+            case 'p5': return 7;
+            case 'a5': return 8;
+            case 'm6': return 8;
+            case 'M6': return 9;
+            case 'd7': return 9;
+            case 'm7': return 10;
+            case 'M7': return 11;
+        }
+    }
+
+
+    export const getSymbolProps = (symbol: ChordSymol): SymbolProps => {
+        switch (symbol) {
+            // 3和音（トライアド）
+            case '': return {
+                structs: ['p1', 'M3', 'p5'],
+                upper: '7'
+            };
+            case 'm': return {
+                structs: ['p1', 'm3', 'p5'],
+                upper: 'm7'
+            };
+            case 'sus4': return {
+                structs: ['p1', 'p4', 'p5'],
+                upper: '7sus4'
+            };
+            case 'sus2': return {
+                structs: ['p1', 'M2', 'p5']
+            };
+            case 'm-5': return {
+                structs: ['p1', 'm3', 'd5']
+            };
+            case 'dim': return {
+                structs: ['p1', 'm3', 'd5'],
+                upper: 'dim7'
+            };
+            case 'aug': return {
+                structs: ['p1', 'M3', 'a5'],
+                upper: 'aug7'
+            };
+
+            // 4和音（テトラド）
+            case '7': return {
+                structs: ['p1', 'M3', 'p5', 'm7'],
+                lower: '',
+                upper: '9'
+            };
+            case 'M7': return {
+                structs: ['p1', 'M3', 'p5', 'M7'],
+                lower: '',
+                upper: 'M9'
+            };
+            case 'm7': return {
+                structs: ['p1', 'm3', 'p5', 'm7'],
+                lower: 'm',
+                upper: 'm9'
+            };
+            case 'mmaj7': return {
+                structs: ['p1', 'm3', 'p5', 'M7'],
+                lower: 'm'
+            };
+            case '7sus4': return {
+                structs: ['p1', 'p4', 'p5', 'm7'],
+                lower: 'sus4'
+            };
+            case 'dim7': return {
+                structs: ['p1', 'm3', 'd5', 'd7'],
+                lower: 'dim'
+            };
+            case 'aug7': return {
+                structs: ['p1', 'M3', 'a5', 'm7'],
+                lower: 'aug'
+            };
+            case '6': return {
+                structs: ['p1', 'M3', 'p5', 'M6']
+            };
+            case 'm6': return {
+                structs: ['p1', 'm3', 'p5', 'M6']
+            };
+            case 'add9': return {
+                structs: ['p1', 'M3', 'p5', 'M2'],
+                lower: ''
+            };
+            case 'madd9': return {
+                structs: ['p1', 'm3', 'p5', 'M2'],
+                lower: ''
+            };
+
+            // 5和音（9th系）
+            case '9': return {
+                structs: ['p1', 'M3', 'p5', 'm7', 'M2'],
+                lower: '7',
+                upper: '11'
+            };
+            case 'm9': return {
+                structs: ['p1', 'm3', 'p5', 'm7', 'M2'],
+                lower: 'm7',
+                upper: 'm11'
+            };
+            case 'M9': return {
+                structs: ['p1', 'M3', 'p5', 'M7', 'M2'],
+                lower: 'M7'
+            };
+
+            // 6和音（11th系）
+            case '11': return {
+                structs: ['p1', 'M3', 'p5', 'm7', 'M2', 'p4'],
+                lower: '9',
+                upper: '13'
+            };
+            case 'm11': return {
+                structs: ['p1', 'm3', 'p5', 'm7', 'M2', 'p4'],
+                lower: 'm9',
+                upper: 'm13'
+            };
+
+            // 7和音（13th系）
+            case '13': return {
+                structs: ['p1', 'M3', 'p5', 'm7', 'M2', 'p4', 'M6'],
+                lower: '11'
+            };
+            case 'm13': return {
+                structs: ['p1', 'm3', 'p5', 'm7', 'M2', 'p4', 'M6'],
+                lower: 'm11'
+            };
+        }
+    }
